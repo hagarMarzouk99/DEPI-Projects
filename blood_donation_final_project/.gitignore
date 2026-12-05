@@ -26,12 +26,28 @@ migrate_working_dir/
 # Flutter/Dart/Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/Flutter/ephemeral/
+**/ephemeral/
+**/Pods/
+**/.symlinks/
+**/xcuserdata/
 .dart_tool/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
 /build/
 /coverage/
+/android/local.properties
+
+# Local secrets and signing credentials
+.env
+.env.*
+!.env.example
+**/key.properties
+**/*.keystore
+**/*.jks
 
 # Symbolication related
 app.*.symbols
