@@ -1,4 +1,7 @@
-﻿import 'package:drop1/services/firestore_donor_repository.dart';
+﻿import 'package:drop1/features/chat/services/chat_provider.dart';
+
+import '../services/firestore_donor_repository.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -8,11 +11,13 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../chat/screens/chat_screen.dart';
 import '../../chat/services/chat_repository.dart';
-import '../../chat/services/in_memory_chat_repository.dart';
+
 import '../models/donor_model.dart';
 import '../services/donor_repository.dart';
 import '../widgets/donor_card.dart';
 import '../widgets/donors_map.dart';
+
+import 'package:firebase_auth/firebase_auth.dart';
 
 enum _ViewMode { map, list }
 
@@ -29,8 +34,8 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   static const _radiusOptions = [5, 10, 25, 50];
 
   late final DonorRepository _repo =
-      widget.repository ?? FirestoreDonorRepository();
-  final ChatRepository _chatRepo = InMemoryChatRepository.instance;
+      widget.repository ?? FirestoreDonorRepository.instance;
+  final ChatRepository _chatRepo = chatRepository;
 
   final _locationService = LocationService();
   final _mapController = MapController();
@@ -125,28 +130,35 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   }
 
   Future<void> _openChat(DonorModel d) async {
-    setState(() => _selectedId = d.id);
+  setState(() => _selectedId = d.id);
 
-    if (d.userId == 'me') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This is your own donor profile')),
-      );
-      return;
-    }
-
-    final id = await _chatRepo.openConversationWith(
-      donorId: d.id,
-      name: d.name,
-      bloodType: d.bloodType,
-      phone: d.phone,
-      isOnline: d.isAvailable,
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (d.userId == uid) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('This is your own donor profile')),
     );
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id)),
-    );
+    return;
   }
+
+  final all = await _repo.getDonors();
+  final me = all.where((x) => x.userId == uid).firstOrNull;
+
+  final id = await _chatRepo.openConversationWith(
+    donorId: d.userId,
+    name: d.name,
+    bloodType: d.bloodType,
+    phone: d.phone,
+    isOnline: d.isAvailable,
+    myName: me?.name ?? FirebaseAuth.instance.currentUser?.displayName,
+    myBloodType: me?.bloodType,
+    myPhone: me?.phone,
+  );
+  if (!mounted) return;
+  Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id)),
+  );
+}
 
   String _distanceLabel(DonorModel d) {
     final km = _distances[d.id];

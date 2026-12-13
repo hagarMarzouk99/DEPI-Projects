@@ -16,5 +16,8 @@ abstract class ChatRepository {
     required String bloodType,
     String? phone,
     bool isOnline = false,
+    String? myName,
+  String? myBloodType,
+  String? myPhone,
   });
 }

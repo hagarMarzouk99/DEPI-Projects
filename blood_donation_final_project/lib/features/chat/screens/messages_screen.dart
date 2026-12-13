@@ -1,9 +1,9 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:drop1/features/chat/services/chat_provider.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/conversation_model.dart';
 import '../services/chat_repository.dart';
-import '../services/in_memory_chat_repository.dart';
 import 'chat_screen.dart';
 
 class MessagesScreen extends StatelessWidget {
@@ -29,7 +29,7 @@ class MessagesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ChatRepository repo = InMemoryChatRepository.instance;
+    final ChatRepository repo = chatRepository;
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -42,8 +42,9 @@ class MessagesScreen extends StatelessWidget {
             Text('Messages', style: textTheme.headlineMedium),
             Text(
               'Direct donor coordination',
-              style: textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.onSurfaceVariant),
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -108,10 +109,7 @@ class _ConversationTile extends StatelessWidget {
                     border: Border.all(color: AppColors.outlineVariant),
                   ),
                   alignment: Alignment.center,
-                  child: Text(
-                    c.donorName[0],
-                    style: textTheme.titleMedium,
-                  ),
+                  child: Text(c.donorName[0], style: textTheme.titleMedium),
                 ),
                 if (c.isOnline)
                   Positioned(
@@ -148,7 +146,9 @@ class _ConversationTile extends StatelessWidget {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primaryContainer,
                           borderRadius: BorderRadius.circular(12),
@@ -156,7 +156,8 @@ class _ConversationTile extends StatelessWidget {
                         child: Text(
                           c.bloodType,
                           style: textTheme.labelMedium?.copyWith(
-                              color: AppColors.onPrimaryContainer),
+                            color: AppColors.onPrimaryContainer,
+                          ),
                         ),
                       ),
                     ],
@@ -168,8 +169,7 @@ class _ConversationTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodyMedium?.copyWith(
                       color: AppColors.onSurfaceVariant,
-                      fontWeight:
-                          hasUnread ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ],
@@ -201,8 +201,9 @@ class _ConversationTile extends StatelessWidget {
                     ),
                     child: Text(
                       '${c.unreadCount}',
-                      style: textTheme.labelSmall
-                          ?.copyWith(color: AppColors.onPrimary),
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.onPrimary,
+                      ),
                     ),
                   )
                 else

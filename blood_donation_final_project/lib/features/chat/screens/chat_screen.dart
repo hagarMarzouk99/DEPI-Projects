@@ -1,11 +1,11 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:drop1/features/chat/services/chat_provider.dart';
+import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/conversation_model.dart';
 import '../models/message_model.dart';
 import '../services/chat_repository.dart';
-import '../services/in_memory_chat_repository.dart';
 import 'messages_screen.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -17,7 +17,7 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final ChatRepository _repo = InMemoryChatRepository.instance;
+  final ChatRepository _repo = chatRepository;
   final _inputCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   final _focusNode = FocusNode();
@@ -231,9 +231,8 @@ class _DayChip extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: AppColors.onSurfaceVariant),
           ),
         ),
       ),

@@ -1,7 +1,9 @@
-﻿import 'package:drop1/services/auth_service.dart';
+﻿import 'package:drop1/features/chat/screens/messages_screen.dart';
+import 'package:drop1/features/donors/screens/donor_profile_setup_screen.dart';
+import 'package:drop1/features/donors/screens/find_donors_screen.dart';
+import 'package:drop1/services/auth_service.dart';
 import 'package:drop1/services/notification_service.dart';
 import 'package:flutter/material.dart';
- 
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -54,6 +56,29 @@ class HomeScreen extends StatelessWidget {
             ElevatedButton(
               onPressed: () => _addTestNotifications(context),
               child: const Text('Add test notifications (temporary)'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FindDonorsScreen()),
+              ),
+              child: const Text('Find Donors'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const DonorProfileSetupScreen(),
+                ),
+              ),
+              child: const Text('Donor Profile Setup'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MessagesScreen()),
+              ),
+              child: const Text('Messages'),
             ),
           ],
         ),

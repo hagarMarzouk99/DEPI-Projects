@@ -1,6 +1,6 @@
 ﻿import 'package:drop1/core/services/location_service.dart';
 import 'package:drop1/services/auth_service.dart';
-import 'package:drop1/services/firestore_donor_repository.dart';
+import '../services/firestore_donor_repository.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -19,8 +19,8 @@ class DonorProfileSetupScreen extends StatefulWidget {
 class _DonorProfileSetupScreenState extends State<DonorProfileSetupScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  late final DonorRepository _donorRepo =
-      widget.donorRepository ?? FirestoreDonorRepository();
+late final DonorRepository _donorRepo =
+    widget.donorRepository ?? FirestoreDonorRepository.instance;
 
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
