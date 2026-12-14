@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../messages/presentation/chat_screen.dart';
 import 'create_blood_request_screen.dart';
 import 'delete_request_dialog.dart';
 
@@ -327,12 +326,11 @@ class RequestDetailsScreen extends StatelessWidget {
           InkWell(
             customBorder: const CircleBorder(),
             onTap: () {
-              if (!d.canCall) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => ChatScreen(name: d.name)),
-                );
-              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Chat opens once donor responses are connected'),
+                ),
+              );
             },
             child: Container(
               width: 38,
