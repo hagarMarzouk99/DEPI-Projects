@@ -1,56 +1,66 @@
 import 'package:flutter/material.dart';
 
+import '../models/blood_request_model.dart';
+import '../services/request_provider.dart';
 import 'create_blood_request_screen.dart';
 import 'delete_request_dialog.dart';
-
-class Donor {
-  final String name;
-  final String bloodType;
-  final String distance;
-  final String status;
-  final bool confirmed;
-  final bool canCall;
-
-  const Donor({
-    required this.name,
-    required this.bloodType,
-    required this.distance,
-    required this.status,
-    required this.confirmed,
-    required this.canCall,
-  });
-}
+import 'request_format.dart';
 
 class RequestDetailsScreen extends StatelessWidget {
-  const RequestDetailsScreen({super.key});
+  final String requestId;
+
+  const RequestDetailsScreen({super.key, required this.requestId});
 
   static const red = Color(0xFFD6283C);
   static const lightRed = Color(0xFFFDECEE);
   static const borderColor = Color(0xFFEDE3E1);
   static const green = Color(0xFF1E8E5A);
-  static const lightGreen = Color(0xFFE6F5EE);
 
-  final donors = const [
-    Donor(
-      name: 'Elena Rostova',
-      bloodType: 'O-',
-      distance: '0.8 km away',
-      status: 'Confirmed · En route',
-      confirmed: true,
-      canCall: true,
-    ),
-    Donor(
-      name: 'Marcus Chen',
-      bloodType: 'O-',
-      distance: '1.2 km away',
-      status: 'Offered to donate at 3 PM',
-      confirmed: false,
-      canCall: false,
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<BloodRequestModel?>(
+      stream: requestRepository.watchRequest(requestId),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(child: Text('Could not load request\n${snap.error}')),
+          );
+        }
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator(color: red)),
+          );
+        }
+        final r = snap.data;
+        if (r == null) {
+          // Deleted (maybe from this screen) – nothing to show.
+          return Scaffold(
+            appBar: AppBar(),
+            body: const Center(child: Text('This request no longer exists')),
+          );
+        }
+        return _buildScreen(context, r);
+      },
+    );
+  }
+
+  Future<void> _setStatus(
+    BuildContext context,
+    BloodRequestModel r,
+    String status,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await requestRepository.updateStatus(r.id, status);
+      messenger.showSnackBar(SnackBar(content: Text('Marked as $status')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+    }
+  }
+
+  Widget _buildScreen(BuildContext context, BloodRequestModel r) {
     return Scaffold(
       backgroundColor: const Color(0xFFFFF9F8),
       appBar: AppBar(
@@ -82,23 +92,36 @@ class RequestDetailsScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const CreateBloodRequestScreen(isEdit: true),
+                    builder: (_) => CreateBloodRequestScreen(request: r),
                   ),
                 );
+              } else if (value == 'completed') {
+                _setStatus(context, r, 'Completed');
+              } else if (value == 'cancelled') {
+                _setStatus(context, r, 'Cancelled');
+              } else if (value == 'active') {
+                _setStatus(context, r, 'Active');
               } else if (value == 'delete') {
                 final messenger = ScaffoldMessenger.of(context);
                 final navigator = Navigator.of(context);
                 final confirmed = await confirmDeleteRequest(context);
                 if (confirmed) {
-                  navigator.pop();
-                  messenger.showSnackBar(
-                    const SnackBar(content: Text('Request deleted')),
-                  );
+                  try {
+                    await requestRepository.deleteRequest(r.id);
+                    navigator.pop();
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Request deleted')),
+                    );
+                  } catch (e) {
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Failed to delete: $e')),
+                    );
+                  }
                 }
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(
                 value: 'edit',
                 child: Row(
                   children: [
@@ -108,7 +131,39 @@ class RequestDetailsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuItem(
+              if (r.status == 'Active') ...const [
+                PopupMenuItem(
+                  value: 'completed',
+                  child: Row(
+                    children: [
+                      Icon(Icons.check_circle_outline, size: 18, color: green),
+                      SizedBox(width: 10),
+                      Text('Mark as completed'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'cancelled',
+                  child: Row(
+                    children: [
+                      Icon(Icons.cancel_outlined, size: 18),
+                      SizedBox(width: 10),
+                      Text('Cancel request'),
+                    ],
+                  ),
+                ),
+              ] else
+                const PopupMenuItem(
+                  value: 'active',
+                  child: Row(
+                    children: [
+                      Icon(Icons.refresh, size: 18),
+                      SizedBox(width: 10),
+                      Text('Reopen request'),
+                    ],
+                  ),
+                ),
+              const PopupMenuItem(
                 value: 'delete',
                 child: Row(
                   children: [
@@ -127,7 +182,7 @@ class RequestDetailsScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            requestInfoCard(),
+            requestInfoCard(r),
             const SizedBox(height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -137,50 +192,62 @@ class RequestDetailsScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  '${donors.length} donors responded',
-                  style: const TextStyle(
+                  r.responsesCount == 0
+                      ? 'No responses yet'
+                      : '${r.responsesCount} ${r.responsesCount == 1 ? 'donor' : 'donors'} responded',
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: green,
+                    color: r.responsesCount == 0 ? Colors.grey : green,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            ...donors.map(
-                  (d) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: donorCard(context, d),
+            // TODO: list donor responses once a `responses` sub-collection exists.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderColor),
+              ),
+              child: const Text(
+                'Donor details will appear here once donors respond.',
+                style: TextStyle(fontSize: 13, color: Colors.grey),
               ),
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: () {},
-                icon: const Icon(Icons.volunteer_activism_outlined, size: 18),
-                label: const Text(
-                  'Respond to Request',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: red,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(26),
+            if (r.status == 'Active') ...[
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: () => _setStatus(context, r, 'Completed'),
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: const Text(
+                    'Mark as Completed',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: red,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget requestInfoCard() {
+  Widget requestInfoCard(BloodRequestModel r) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -202,30 +269,30 @@ class RequestDetailsScreen extends StatelessWidget {
                   color: red,
                   shape: BoxShape.circle,
                 ),
-                child: const Text(
-                  'O-',
-                  style: TextStyle(
+                child: Text(
+                  r.bloodType,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Mercy General',
-                      style: TextStyle(
+                      r.hospital,
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'Patient: Karim Hassan · 2 units',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      'Patient: ${r.patientName} · ${r.units} ${r.units == 1 ? 'unit' : 'units'}',
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ],
                 ),
@@ -236,9 +303,9 @@ class RequestDetailsScreen extends StatelessWidget {
                   color: lightRed,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Text(
-                  'Urgent',
-                  style: TextStyle(
+                child: Text(
+                  r.urgency,
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: red,
@@ -250,106 +317,26 @@ class RequestDetailsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           const Divider(height: 1, color: borderColor),
           const SizedBox(height: 12),
-          const Row(
+          Row(
             children: [
-              Expanded(child: InfoItem(label: 'Needed By', value: 'Today, 4:00 PM')),
-              Expanded(child: InfoItem(label: 'Contact Phone', value: '(212) 555-0194')),
+              Expanded(
+                child: InfoItem(label: 'Needed By', value: formatNeeded(r.neededAt)),
+              ),
+              Expanded(child: InfoItem(label: 'Contact Phone', value: r.phone)),
             ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Surgical Wing B, 3rd floor reception. Please bring photo ID.',
-            style: TextStyle(fontSize: 13, color: Colors.black87),
-          ),
+          if (r.notes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              r.notes,
+              style: const TextStyle(fontSize: 13, color: Colors.black87),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget donorCard(BuildContext context, Donor d) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: const Color(0xFFF1ECEB),
-            child: Icon(Icons.person, color: Colors.grey.shade500),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      d.name,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.verified, size: 14, color: green),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${d.bloodType} · ${d.distance}',
-                  style: const TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: d.confirmed ? lightGreen : const Color(0xFFF1ECEB),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    d.status,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: d.confirmed ? green : Colors.grey.shade700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Chat opens once donor responses are connected'),
-                ),
-              );
-            },
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: lightRed,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                d.canCall ? Icons.phone_outlined : Icons.chat_bubble_outline,
-                size: 18,
-                color: red,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class InfoItem extends StatelessWidget {
