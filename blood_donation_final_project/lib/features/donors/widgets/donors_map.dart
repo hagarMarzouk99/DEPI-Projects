@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -7,6 +7,7 @@ import '../models/donor_model.dart';
 
 class DonorsMap extends StatelessWidget {
   final LatLng userLocation;
+  final bool located;
   final List<DonorModel> donors;
   final double? radiusKm;
   final String? selectedId;
@@ -16,6 +17,7 @@ class DonorsMap extends StatelessWidget {
   const DonorsMap({
     super.key,
     required this.userLocation,
+    required this.located,
     required this.donors,
     required this.onDonorTap,
     required this.controller,
@@ -34,54 +36,61 @@ class DonorsMap extends StatelessWidget {
         maxZoom: 18,
       ),
       children: [
-        
         TileLayer(
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.example.blood_donation_app', 
+          userAgentPackageName: 'com.example.drop1',
         ),
 
-       
         if (radiusKm != null)
-          CircleLayer(circles: [
-            CircleMarker(
-              point: userLocation,
-              radius: radiusKm! * 1000,
-              useRadiusInMeter: true,
-              color: AppColors.primary.withOpacity(0.08),
-              borderColor: AppColors.primary.withOpacity(0.5),
-              borderStrokeWidth: 1.5,
-            ),
-          ]),
+          CircleLayer(
+            circles: [
+              CircleMarker(
+                point: userLocation,
+                radius: radiusKm! * 1000,
+                useRadiusInMeter: true,
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderColor: AppColors.primary.withValues(alpha: 0.5),
+                borderStrokeWidth: 1.5,
+              ),
+            ],
+          ),
 
-     
         MarkerLayer(
           markers: [
             for (final d in donors)
-              Marker(
-                point: LatLng(d.latitude, d.longitude),
-                width: 80,
-                height: 34,
-                child: GestureDetector(
-                  onTap: () => onDonorTap(d),
-                  child: _DonorPin(
-                    donor: d,
-                    selected: d.id == selectedId,
+              if (d.sharesLocation)
+                Marker(
+                  point: LatLng(d.latitude, d.longitude),
+                  width: 80,
+                  height: 34,
+                  child: GestureDetector(
+                    onTap: () => onDonorTap(d),
+                    child: _DonorPin(donor: d, selected: d.id == selectedId),
                   ),
                 ),
-              ),
           ],
         ),
 
-      
         MarkerLayer(
           markers: [
-            Marker(
-              point: userLocation,
-              width: 70,
-              height: 56,
-              child: const _YouMarker(),
-            ),
+            if (located)
+              Marker(
+                point: userLocation,
+                width: 70,
+                height: 56,
+                child: const _YouMarker(),
+              ),
           ],
+        ),
+        const Align(
+          alignment: Alignment.bottomLeft,
+          child: ColoredBox(
+            color: Colors.white,
+            child: Text(
+              "© OpenStreetMap contributors",
+              style: TextStyle(fontSize: 10),
+            ),
+          ),
         ),
       ],
     );
@@ -159,8 +168,10 @@ class _YouMarker extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: AppColors.outlineVariant),
           ),
-          child: const Text('You',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+          child: const Text(
+            'You',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );

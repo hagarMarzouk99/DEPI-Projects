@@ -5,15 +5,28 @@ import 'donor_repository.dart';
 
 class FirestoreDonorRepository implements DonorRepository {
   FirestoreDonorRepository._();
-  static final FirestoreDonorRepository instance =
-      FirestoreDonorRepository._();
+  static final FirestoreDonorRepository instance = FirestoreDonorRepository._();
 
   final _col = FirebaseFirestore.instance.collection('donors');
 
   @override
   Future<void> addDonor(DonorModel donor) async {
-  
-    await _col.doc(donor.userId).set(donor.toMap());
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+    final fields = donor.toMap()..remove('lastDonationDate');
+    if (!donor.sharesLocation) {
+      fields['latitude'] = FieldValue.delete();
+      fields['longitude'] = FieldValue.delete();
+    }
+    batch.set(_col.doc(donor.userId), fields, SetOptions(merge: true));
+    batch.set(db.collection('users').doc(donor.userId), {
+      'area': donor.city,
+      'phone': donor.phone,
+      'bloodType': donor.bloodType,
+      'name': donor.name,
+      'isAvailable': donor.isAvailable,
+    }, SetOptions(merge: true));
+    await batch.commit();
   }
 
   @override
@@ -39,7 +52,8 @@ class FirestoreDonorRepository implements DonorRepository {
       }
       if (query != null && query.trim().isNotEmpty) {
         final q = query.trim().toLowerCase();
-        final hit = d.name.toLowerCase().contains(q) ||
+        final hit =
+            d.name.toLowerCase().contains(q) ||
             d.city.toLowerCase().contains(q);
         if (!hit) return false;
       }
