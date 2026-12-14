@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../models/blood_request_model.dart';
+import '../services/request_provider.dart';
 import 'delete_request_dialog.dart';
+import 'request_format.dart';
 
 class CreateBloodRequestScreen extends StatefulWidget {
-  final bool isEdit;
+  /// Pass an existing request to edit it; leave null to create a new one.
+  final BloodRequestModel? request;
 
-  const CreateBloodRequestScreen({super.key, this.isEdit = false});
+  const CreateBloodRequestScreen({super.key, this.request});
+
+  bool get isEdit => request != null;
 
   @override
   State<CreateBloodRequestScreen> createState() =>
@@ -20,27 +26,123 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
   final bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
   final urgencies = ['Routine', 'Urgent', 'Critical'];
 
-  String selectedBlood = 'O-';
-  String selectedUrgency = 'Urgent';
-  int units = 2;
+  final _formKey = GlobalKey<FormState>();
+  final _patient = TextEditingController();
+  final _hospital = TextEditingController();
+  final _phone = TextEditingController();
+  final _notes = TextEditingController();
 
-  String? v(String s) => widget.isEdit ? s : null;
+  String? selectedBlood;
+  String selectedUrgency = 'Routine';
+  int units = 1;
+  DateTime? _date;
+  TimeOfDay? _time;
+  bool _saving = false;
+  bool _bloodError = false;
 
-  void save() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Request updated')),
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.request;
+    if (r != null) {
+      _patient.text = r.patientName;
+      _hospital.text = r.hospital;
+      _phone.text = r.phone;
+      _notes.text = r.notes;
+      selectedBlood = r.bloodType;
+      selectedUrgency = r.urgency;
+      units = r.units;
+      _date = r.neededAt;
+      _time = TimeOfDay.fromDateTime(r.neededAt);
+    }
+  }
+
+  @override
+  void dispose() {
+    _patient.dispose();
+    _hospital.dispose();
+    _phone.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? now,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 365)),
     );
-    Navigator.pop(context);
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time ?? TimeOfDay.now(),
+    );
+    if (picked != null) setState(() => _time = picked);
+  }
+
+  Future<void> save() async {
+    setState(() => _bloodError = selectedBlood == null);
+    final valid = _formKey.currentState!.validate();
+    if (!valid || selectedBlood == null || _date == null || _time == null) {
+      return;
+    }
+
+    final neededAt = DateTime(
+      _date!.year, _date!.month, _date!.day, _time!.hour, _time!.minute,
+    );
+    final model = BloodRequestModel(
+      patientName: _patient.text.trim(),
+      hospital: _hospital.text.trim(),
+      bloodType: selectedBlood!,
+      units: units,
+      urgency: selectedUrgency,
+      neededAt: neededAt,
+      phone: _phone.text.trim(),
+      notes: _notes.text.trim(),
+    );
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _saving = true);
+    try {
+      if (widget.isEdit) {
+        await requestRepository.updateRequest(widget.request!.id, model);
+      } else {
+        await requestRepository.createRequest(model);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(widget.isEdit ? 'Request updated' : 'Request created'),
+        ),
+      );
+      navigator.pop();
+    } catch (e) {
+      if (mounted) setState(() => _saving = false);
+      messenger.showSnackBar(SnackBar(content: Text('Failed to save: $e')));
+    }
   }
 
   Future<void> deleteRequest() async {
     final confirmed = await confirmDeleteRequest(context);
     if (!confirmed || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Request deleted')),
-    );
+    final navigator = Navigator.of(context);
+    setState(() => _saving = true);
+    try {
+      await requestRepository.deleteRequest(widget.request!.id);
+      navigator.popUntil((route) => route.isFirst);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Request deleted')),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _saving = false);
+      messenger.showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+    }
   }
 
   @override
@@ -74,7 +176,9 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
+        child: Form(
+          key: _formKey,
+          child: Column(
           children: [
             card(
               title: 'Patient & Hospital',
@@ -82,19 +186,19 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   label('Patient Name'),
-                  field('Enter patient name', initial: v('Karim Hassan')),
+                  field('Enter patient name', controller: _patient, required: true),
                   const SizedBox(height: 14),
                   label('Hospital / Medical Center'),
-                  field('Enter hospital name', initial: v('Mercy General Hospital')),
+                  field('Enter hospital name', controller: _hospital, required: true),
                 ],
               ),
             ),
             const SizedBox(height: 14),
             card(
               title: 'Blood Type Needed',
-              trailing: const Text(
-                'Required',
-                style: TextStyle(color: red, fontSize: 12),
+              trailing: Text(
+                _bloodError ? 'Please select a blood type' : 'Required',
+                style: const TextStyle(color: red, fontSize: 12),
               ),
               child: Column(
                 children: [
@@ -108,7 +212,10 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                     children: bloodTypes.map((type) {
                       final isSelected = type == selectedBlood;
                       return InkWell(
-                        onTap: () => setState(() => selectedBlood = type),
+                        onTap: () => setState(() {
+                          selectedBlood = type;
+                          _bloodError = false;
+                        }),
                         child: Container(
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
@@ -215,7 +322,11 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             label('Needed Date'),
-                            field('MM / DD / YYYY', initial: v('11 / 24 / 2026')),
+                            pickerField(
+                              'MM / DD / YYYY',
+                              _date == null ? null : formatDate(_date!),
+                              _pickDate,
+                            ),
                           ],
                         ),
                       ),
@@ -225,7 +336,13 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             label('By Time'),
-                            field('04:00 PM', initial: v('04:00 PM')),
+                            pickerField(
+                              '04:00 PM',
+                              _time == null
+                                  ? null
+                                  : formatTime(DateTime(0, 1, 1, _time!.hour, _time!.minute)),
+                              _pickTime,
+                            ),
                           ],
                         ),
                       ),
@@ -233,15 +350,18 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                   ),
                   const SizedBox(height: 14),
                   label('Contact Phone'),
-                  field('+20 100 000 0000', initial: v('+1 (212) 555-0194')),
+                  field(
+                    '+20 100 000 0000',
+                    controller: _phone,
+                    required: true,
+                    keyboardType: TextInputType.phone,
+                  ),
                   const SizedBox(height: 14),
                   label('Additional Notes'),
                   field(
                     'Any extra details for donors...',
                     maxLines: 4,
-                    initial: v(
-                      'Surgical Wing B, 3rd floor reception. Please bring photo ID.',
-                    ),
+                    controller: _notes,
                   ),
                 ],
               ),
@@ -251,11 +371,20 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: widget.isEdit ? save : () {},
-                icon: Icon(
-                  widget.isEdit ? Icons.check : Icons.send_outlined,
-                  size: 18,
-                ),
+                onPressed: _saving ? null : save,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        widget.isEdit ? Icons.check : Icons.send_outlined,
+                        size: 18,
+                      ),
                 label: Text(
                   widget.isEdit ? 'Save Changes' : 'Submit Blood Request',
                   style: const TextStyle(
@@ -279,7 +408,7 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                 width: double.infinity,
                 height: 52,
                 child: OutlinedButton.icon(
-                  onPressed: deleteRequest,
+                  onPressed: _saving ? null : deleteRequest,
                   icon: const Icon(Icons.delete_outline, size: 18),
                   label: const Text(
                     'Delete Request',
@@ -297,6 +426,49 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
             ],
           ],
         ),
+        ),
+      ),
+    );
+  }
+
+  Widget pickerField(String hint, String? value, VoidCallback onTap) {
+    return FormField<String>(
+      initialValue: value,
+      validator: (_) => value == null ? 'Required' : null,
+      builder: (state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: state.hasError ? red : borderColor,
+                ),
+              ),
+              child: Text(
+                value ?? hint,
+                style: TextStyle(
+                  fontSize: value == null ? 13 : 16,
+                  color: value == null ? Colors.grey : Colors.black,
+                ),
+              ),
+            ),
+          ),
+          if (state.hasError)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 12),
+              child: Text(
+                state.errorText!,
+                style: const TextStyle(color: red, fontSize: 12),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -347,10 +519,20 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
     );
   }
 
-  Widget field(String hint, {int maxLines = 1, String? initial}) {
+  Widget field(
+    String hint, {
+    int maxLines = 1,
+    TextEditingController? controller,
+    bool required = false,
+    TextInputType? keyboardType,
+  }) {
     return TextFormField(
-      initialValue: initial,
+      controller: controller,
       maxLines: maxLines,
+      keyboardType: keyboardType,
+      validator: required
+          ? (val) => (val == null || val.trim().isEmpty) ? 'Required' : null
+          : null,
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),

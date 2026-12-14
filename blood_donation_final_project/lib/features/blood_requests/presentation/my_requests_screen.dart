@@ -1,27 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../models/blood_request_model.dart';
+import '../services/request_provider.dart';
 import 'create_blood_request_screen.dart';
 import 'request_details_screen.dart';
-
-class RequestItem {
-  final String bloodType;
-  final String hospital;
-  final String urgency;
-  final int units;
-  final String time;
-  final int responses;
-  final String status;
-
-  const RequestItem({
-    required this.bloodType,
-    required this.hospital,
-    required this.urgency,
-    required this.units,
-    required this.time,
-    required this.responses,
-    required this.status,
-  });
-}
+import 'request_format.dart';
 
 class MyRequestsScreen extends StatefulWidget {
   const MyRequestsScreen({super.key});
@@ -39,65 +22,37 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   final tabs = ['Active', 'Completed', 'Cancelled'];
   String selectedTab = 'Active';
 
-  final requests = const [
-    RequestItem(
-      bloodType: 'O-',
-      hospital: 'Mercy General',
-      urgency: 'Urgent',
-      units: 2,
-      time: 'Today, 4:00 PM',
-      responses: 2,
-      status: 'Active',
-    ),
-    RequestItem(
-      bloodType: 'B+',
-      hospital: 'St. Jude Medical',
-      urgency: 'Routine',
-      units: 1,
-      time: 'Tomorrow, 9:00 AM',
-      responses: 1,
-      status: 'Active',
-    ),
-    RequestItem(
-      bloodType: 'A+',
-      hospital: 'City Hospital',
-      urgency: 'Critical',
-      units: 3,
-      time: 'Dec 5, 10:00 AM',
-      responses: 4,
-      status: 'Completed',
-    ),
-    RequestItem(
-      bloodType: 'AB-',
-      hospital: 'Green Valley Clinic',
-      urgency: 'Routine',
-      units: 1,
-      time: 'Nov 28, 2:00 PM',
-      responses: 2,
-      status: 'Completed',
-    ),
-    RequestItem(
-      bloodType: 'O+',
-      hospital: 'Nile Medical Center',
-      urgency: 'Urgent',
-      units: 2,
-      time: 'Nov 20, 6:00 PM',
-      responses: 0,
-      status: 'Cancelled',
-    ),
-  ];
+  late final Stream<List<BloodRequestModel>> _stream =
+      requestRepository.watchMyRequests();
 
-  int countOf(String status) =>
-      requests.where((r) => r.status == status).length;
+  int countOf(List<BloodRequestModel> all, String status) =>
+      all.where((r) => r.status == status).length;
 
   @override
   Widget build(BuildContext context) {
-    final shown = requests.where((r) => r.status == selectedTab).toList();
-
     return Scaffold(
       backgroundColor: const Color(0xFFFFF9F8),
       body: SafeArea(
-        child: Padding(
+        child: StreamBuilder<List<BloodRequestModel>>(
+          stream: _stream,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return Center(
+                child: Text(
+                  'Could not load requests\n${snap.error}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              );
+            }
+            if (!snap.hasData) {
+              return const Center(
+                child: CircularProgressIndicator(color: red),
+              );
+            }
+            final all = snap.data!;
+            final shown = all.where((r) => r.status == selectedTab).toList();
+            return Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,7 +108,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            '$tab (${countOf(tab)})',
+                            '$tab (${countOf(all, tab)})',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -184,16 +139,18 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
               ),
             ],
           ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget requestCard(RequestItem r) {
+  Widget requestCard(BloodRequestModel r) {
     final isRed = r.urgency != 'Routine';
-    final responsesText = r.responses == 0
+    final responsesText = r.responsesCount == 0
         ? 'No donor responses'
-        : '${r.responses} donor ${r.responses == 1 ? 'response' : 'responses'}';
+        : '${r.responsesCount} donor ${r.responsesCount == 1 ? 'response' : 'responses'}';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -259,7 +216,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${r.units} ${r.units == 1 ? 'unit' : 'units'} · ${r.time}',
+                      '${r.units} ${r.units == 1 ? 'unit' : 'units'} · ${formatNeeded(r.neededAt)}',
                       style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ],
@@ -278,7 +235,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: r.responses == 0 ? Colors.grey : green,
+                  color: r.responsesCount == 0 ? Colors.grey : green,
                 ),
               ),
               InkWell(
@@ -286,7 +243,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const RequestDetailsScreen(),
+                      builder: (_) => RequestDetailsScreen(requestId: r.id),
                     ),
                   );
                 },
