@@ -1,4 +1,4 @@
-﻿import 'package:drop1/features/donors/models/donor_model.dart';
+import 'package:drop1/features/donors/models/donor_model.dart';
 
 class DonorProfileModel {
   final String fullName;
@@ -43,6 +43,10 @@ class DonorProfileModel {
   }) {
     return DonorModel(
       id: id,
+      sharesLocation: locationPermission,
+      governorate: governorate,
+      emergencyAlerts: emergencyAlerts,
+      driveReminders: driveReminders,
       userId: userId,
       name: fullName,
       bloodType: bloodType,
@@ -55,4 +59,3 @@ class DonorProfileModel {
     );
   }
 }
-

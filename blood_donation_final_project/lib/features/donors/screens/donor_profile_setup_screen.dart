@@ -1,6 +1,9 @@
-﻿import 'package:drop1/core/services/location_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:drop1/core/services/location_service.dart';
 import 'package:drop1/services/auth_service.dart';
+
 import '../services/firestore_donor_repository.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -19,8 +22,8 @@ class DonorProfileSetupScreen extends StatefulWidget {
 class _DonorProfileSetupScreenState extends State<DonorProfileSetupScreen> {
   final _formKey = GlobalKey<FormState>();
 
-late final DonorRepository _donorRepo =
-    widget.donorRepository ?? FirestoreDonorRepository.instance;
+  late final DonorRepository _donorRepo =
+      widget.donorRepository ?? FirestoreDonorRepository.instance;
 
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
@@ -49,7 +52,44 @@ late final DonorRepository _donorRepo =
   String? _bloodType;
   bool _bloodTypeError = false;
   String _governorate = 'Cairo';
-  bool _locationPermission = true;
+  bool _locationPermission = false;
+  bool _loading = true, _failed = false;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final uid = AuthService().getCurrentUser()!.uid;
+      final docs = await Future.wait([
+        for (final col in ['users', 'donors'])
+          FirebaseFirestore.instance.collection(col).doc(uid).get(),
+      ]);
+      if (!mounted) return;
+      final data = {...?docs.first.data(), ...?docs.last.data()};
+      _nameCtrl.text = data['name'] ?? '';
+      _phoneCtrl.text = data['phone'] ?? '';
+      _cityCtrl.text = data['city'] ?? data['area'] ?? '';
+      if (_bloodTypes.contains(data['bloodType'])) {
+        _bloodType = data['bloodType'];
+      }
+      if (_governorates.contains(data['governorate'])) {
+        _governorate = data['governorate'];
+      }
+      _available = data['isAvailable'] ?? true;
+      _locationPermission = data['locationPermission'] == true;
+      _emergencyAlerts = data['emergencyAlerts'] == true;
+      _driveReminders = data['driveReminders'] == true;
+      _failed = false;
+    } catch (_) {
+      _failed = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   bool _available = true;
   bool _emergencyAlerts = true;
   bool _driveReminders = true;
@@ -72,9 +112,11 @@ late final DonorRepository _donorRepo =
 
     try {
       final loc = _locationPermission
-          ? (await LocationService().getCurrentLocation()) ??
-                LocationService.fallback
-          : LocationService.fallback;
+          ? await LocationService().getCurrentLocation()
+          : null;
+      if (_locationPermission && loc == null) {
+        throw Exception('Enable GPS or turn off location sharing.');
+      }
 
       final profile = DonorProfileModel(
         fullName: _nameCtrl.text.trim(),
@@ -96,8 +138,8 @@ late final DonorRepository _donorRepo =
         profile.toDonor(
           id: uid,
           userId: uid,
-          latitude: loc.latitude,
-          longitude: loc.longitude,
+          latitude: double.parse((loc?.latitude ?? 0).toStringAsFixed(2)),
+          longitude: double.parse((loc?.longitude ?? 0).toStringAsFixed(2)),
         ),
       );
     } catch (e) {
@@ -139,7 +181,7 @@ late final DonorRepository _donorRepo =
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(title, style: textTheme.titleLarge),
-              if (trailing != null) trailing,
+              ?trailing,
             ],
           ),
           const SizedBox(height: 12),
@@ -221,6 +263,20 @@ late final DonorRepository _donorRepo =
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_failed) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: TextButton(
+            onPressed: _load,
+            child: const Text('Could not load profile. Retry'),
+          ),
+        ),
+      );
+    }
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -389,7 +445,7 @@ late final DonorRepository _donorRepo =
                   children: [
                     _switchTile(
                       title: 'Location Permission',
-                      subtitle: 'Show approximate distance to patients',
+                      subtitle: 'Share your approximate location with signed-in users',
                       value: _locationPermission,
                       activeColor: AppColors.primary,
                       onChanged: (v) => setState(() => _locationPermission = v),

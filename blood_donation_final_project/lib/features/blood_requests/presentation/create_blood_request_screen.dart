@@ -499,7 +499,7 @@ class _CreateBloodRequestScreenState extends State<CreateBloodRequestScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (trailing != null) trailing,
+              ?trailing,
             ],
           ),
           const SizedBox(height: 12),

@@ -1,4 +1,4 @@
-﻿import 'package:drop1/features/chat/services/chat_provider.dart';
+import 'package:drop1/features/chat/services/chat_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -53,7 +53,15 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _inputCtrl.text.trim();
     if (text.isEmpty) return;
     _inputCtrl.clear();
-    await _repo.sendMessage(widget.conversationId, text);
+    try {
+      await _repo.sendMessage(widget.conversationId, text);
+    } catch (_) {
+      if (!mounted) return;
+      if (_inputCtrl.text.isEmpty) _inputCtrl.text = text;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Message could not be sent.')),
+      );
+    }
   }
 
   Future<void> _call() async {

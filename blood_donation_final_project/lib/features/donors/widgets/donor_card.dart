@@ -41,7 +41,7 @@ class DonorCard extends StatelessWidget {
                     Text(donor.name, style: textTheme.titleMedium),
                     const SizedBox(height: 4),
                     Text(
-                      [if (distanceLabel != null) distanceLabel!, donor.city]
+                      [?distanceLabel, donor.city]
                           .join(' · '),
                       style: textTheme.bodyMedium
                           ?.copyWith(color: AppColors.onSurfaceVariant),

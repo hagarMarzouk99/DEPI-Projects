@@ -1,10 +1,13 @@
-﻿class DonorModel {
+class DonorModel {
   final String id;
   final String userId;
   final String name;
   final String bloodType;
   final String phone;
   final String city;
+  final bool sharesLocation;
+  final String governorate;
+  final bool emergencyAlerts, driveReminders;
   final double latitude;
   final double longitude;
   final bool isAvailable;
@@ -18,6 +21,10 @@
     required this.bloodType,
     required this.phone,
     required this.city,
+    this.sharesLocation = false,
+    this.governorate = '',
+    this.emergencyAlerts = false,
+    this.driveReminders = false,
     required this.latitude,
     required this.longitude,
     this.isAvailable = true,
@@ -28,7 +35,16 @@
   factory DonorModel.fromMap(Map<String, dynamic> map, String id) {
     return DonorModel(
       id: id,
-      userId: map['userId'] ?? '',
+      sharesLocation:
+          map['locationPermission'] == true &&
+          map['latitude'] is num &&
+          map['longitude'] is num &&
+          (map['latitude'] as num).abs() <= 90 &&
+          (map['longitude'] as num).abs() <= 180,
+      governorate: map['governorate'] ?? '',
+      emergencyAlerts: map['emergencyAlerts'] == true,
+      driveReminders: map['driveReminders'] == true,
+      userId: id,
       name: map['name'] ?? '',
       bloodType: map['bloodType'] ?? '',
       phone: map['phone'] ?? '',
@@ -48,19 +64,22 @@
       'bloodType': bloodType,
       'phone': phone,
       'city': city,
-      'latitude': latitude,
-      'longitude': longitude,
+      'locationPermission': sharesLocation,
+      'governorate': governorate,
+      'emergencyAlerts': emergencyAlerts,
+      'driveReminders': driveReminders,
+      if (sharesLocation) 'latitude': latitude,
+      if (sharesLocation) 'longitude': longitude,
       'isAvailable': isAvailable,
       'lastDonationDate': lastDonationDate,
       'createdAt': createdAt,
     };
   }
 
-  
   static DateTime? _toDate(dynamic value) {
     if (value == null) return null;
     if (value is DateTime) return value;
-    
+
     try {
       return value.toDate();
     } catch (_) {

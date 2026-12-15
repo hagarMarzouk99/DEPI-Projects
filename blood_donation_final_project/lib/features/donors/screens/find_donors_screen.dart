@@ -1,4 +1,4 @@
-﻿import 'package:drop1/features/chat/services/chat_provider.dart';
+import 'package:drop1/features/chat/services/chat_provider.dart';
 
 import '../services/firestore_donor_repository.dart';
 
@@ -41,6 +41,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   final _mapController = MapController();
   final _searchCtrl = TextEditingController();
 
+  bool _located = false;
   LatLng _user = LocationService.fallback;
   String? _selectedId;
 
@@ -69,6 +70,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   Future<void> _initLocation() async {
     final loc = await _locationService.getCurrentLocation();
     if (!mounted || loc == null) return;
+    _located = true;
     _user = loc;
     try {
       _mapController.move(loc, 12);
@@ -89,12 +91,14 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
             .map(
               (d) => (
                 donor: d,
-                km: distanceKm(
-                  _user.latitude,
-                  _user.longitude,
-                  d.latitude,
-                  d.longitude,
-                ),
+                km: !_located || !d.sharesLocation
+                    ? double.infinity
+                    : distanceKm(
+                        _user.latitude,
+                        _user.longitude,
+                        d.latitude,
+                        d.longitude,
+                      ),
               ),
             )
             .where((e) => _radiusKm == null || e.km <= _radiusKm!)
@@ -124,45 +128,54 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
       );
       return;
     }
+    _located = true;
     _user = loc;
     _mapController.move(loc, 13);
     _refresh();
   }
 
   Future<void> _openChat(DonorModel d) async {
-  setState(() => _selectedId = d.id);
+    setState(() => _selectedId = d.id);
 
-  final uid = FirebaseAuth.instance.currentUser?.uid;
-  if (d.userId == uid) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('This is your own donor profile')),
-    );
-    return;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (d.userId == uid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This is your own donor profile')),
+      );
+      return;
+    }
+
+    try {
+      final all = await _repo.getDonors();
+      final me = all.where((x) => x.userId == uid).firstOrNull;
+
+      final id = await _chatRepo.openConversationWith(
+        donorId: d.userId,
+        name: d.name,
+        bloodType: d.bloodType,
+        phone: d.phone,
+        isOnline: d.isAvailable,
+        myName: me?.name ?? FirebaseAuth.instance.currentUser?.displayName,
+        myBloodType: me?.bloodType,
+        myPhone: me?.phone,
+      );
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id)),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open conversation.')),
+        );
+      }
+    }
   }
-
-  final all = await _repo.getDonors();
-  final me = all.where((x) => x.userId == uid).firstOrNull;
-
-  final id = await _chatRepo.openConversationWith(
-    donorId: d.userId,
-    name: d.name,
-    bloodType: d.bloodType,
-    phone: d.phone,
-    isOnline: d.isAvailable,
-    myName: me?.name ?? FirebaseAuth.instance.currentUser?.displayName,
-    myBloodType: me?.bloodType,
-    myPhone: me?.phone,
-  );
-  if (!mounted) return;
-  Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id)),
-  );
-}
 
   String _distanceLabel(DonorModel d) {
     final km = _distances[d.id];
-    if (km == null) return '';
+    if (km == null || !km.isFinite) return '';
     return km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
   }
 
@@ -215,6 +228,18 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   }
 
   Future<void> _pickRadius() async {
+    if (!_located) {
+      await _initLocation();
+      if (!mounted) return;
+      if (!_located) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Enable location for distance filters.'),
+          ),
+        );
+        return;
+      }
+    }
     final result = await showModalBottomSheet<int?>(
       context: context,
       showDragHandle: true,
@@ -338,7 +363,10 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
             ),
             if (_mode == _ViewMode.map)
               Container(
-                height: 260,
+                height: (MediaQuery.sizeOf(context).height * .30).clamp(
+                  110.0,
+                  260.0,
+                ),
                 margin: const EdgeInsets.symmetric(horizontal: 20),
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
@@ -351,6 +379,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
                       future: _future,
                       builder: (context, snap) => DonorsMap(
                         controller: _mapController,
+                        located: _located,
                         userLocation: _user,
                         donors: snap.data ?? [],
                         radiusKm: _radiusKm?.toDouble(),

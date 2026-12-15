@@ -3,7 +3,6 @@ import 'package:drop1/services/auth_service.dart';
 import 'package:drop1/services/prefs_service.dart';
 import 'package:drop1/services/user_service.dart';
 import 'package:flutter/material.dart';
- 
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -31,7 +30,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() => _isLoading = false);
       return;
     }
-    final data = await _userService.getUser(user.uid);
+    Map<String, dynamic>? data;
+    try {
+      data = await _userService.getUser(user.uid);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load profile.')),
+        );
+      }
+    }
     if (!mounted) return;
     setState(() {
       _data = data;
@@ -43,7 +51,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = _authService.getCurrentUser();
     if (user == null) return;
     setState(() => _data = {...?_data, 'isAvailable': value});
-    await _userService.updateUser(user.uid, {'isAvailable': value});
+    try {
+      await _userService.updateUser(user.uid, {'isAvailable': value});
+    } catch (_) {
+      if (mounted) {
+        setState(() => _data = {...?_data, 'isAvailable': !value});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update availability.')),
+        );
+      }
+    }
   }
 
   Future<void> _logout() async {
@@ -53,14 +70,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
 
-  void _comingSoon(String name) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$name - coming soon')));
+  Future<void> _settings() async {
+    final uid = _authService.getCurrentUser()?.uid;
+    if (uid == null) return;
+    final value = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: SwitchListTile(
+          title: const Text('Show unread badge on Home'),
+          value: _data?['showBadge'] != false,
+          onChanged: (v) => Navigator.pop(context, v),
+        ),
+      ),
+    );
+    if (value == null) return;
+    try {
+      await _userService.updateUser(uid, {'showBadge': value});
+      if (mounted) setState(() => _data = {...?_data, 'showBadge': value});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save settings.')),
+        );
+      }
+    }
   }
 
   Future<void> _openEdit() async {
     await Navigator.pushNamed(context, '/edit-profile');
-    _loadUser(); 
+    _loadUser();
   }
 
   @override
@@ -87,20 +125,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings_outlined,
-                color: AppColors.textDark, size: 20),
-            onPressed: () => _comingSoon('Settings'),
+            icon: const Icon(
+              Icons.settings_outlined,
+              color: AppColors.textDark,
+              size: 20,
+            ),
+            onPressed: _settings,
           ),
         ],
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary))
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
@@ -128,12 +169,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 bottom: -2,
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 3),
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.primary,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                        color: Colors.white, width: 2),
+                                      color: Colors.white,
+                                      width: 2,
+                                    ),
                                   ),
                                   child: Text(
                                     bloodType,
@@ -158,20 +203,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          area.isEmpty
-                              ? 'Verified Donor'
-                              : '$area · Verified Donor',
+                          area,
                           style: const TextStyle(
-                              fontSize: 12, color: AppColors.textGrey),
-                        ),
-                        const Divider(height: 28),
-                       
-                        Row(
-                          children: [
-                            _stat('4', 'Donations', AppColors.primary),
-                            _stat('12', 'Lives Impacted',
-                                const Color(0xFF1B6B4A)),
-                          ],
+                            fontSize: 12,
+                            color: AppColors.textGrey,
+                          ),
                         ),
                       ],
                     ),
@@ -181,7 +217,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   // Available to Donate
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     decoration: _cardDecoration(),
                     child: Row(
                       children: [
@@ -201,14 +239,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Text(
                                 'Visible in nearby donor searches',
                                 style: TextStyle(
-                                    fontSize: 11, color: AppColors.textGrey),
+                                  fontSize: 11,
+                                  color: AppColors.textGrey,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         Switch(
                           value: isAvailable,
-                          activeColor: const Color(0xFF1B6B4A),
+                          activeThumbColor: const Color(0xFF1B6B4A),
                           onChanged: _toggleAvailable,
                         ),
                       ],
@@ -216,19 +256,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  
                   Container(
                     decoration: _cardDecoration(),
                     child: Column(
                       children: [
-                        _menuItem(Icons.edit_outlined, 'Edit Donor Profile',
-                            _openEdit),
+                        _menuItem(
+                          Icons.edit_outlined,
+                          'Edit Profile',
+                          _openEdit,
+                        ),
                         const Divider(height: 1),
-                        _menuItem(Icons.chat_bubble_outline, 'Donor Messages',
-                            () => _comingSoon('Donor Messages')),
+                        _menuItem(
+                          Icons.chat_bubble_outline,
+                          'Donor Messages',
+                          () => Navigator.pushNamed(context, '/messages'),
+                        ),
                         const Divider(height: 1),
-                        _menuItem(Icons.tune, 'Preferences & Settings',
-                            () => _comingSoon('Settings')),
+                        _menuItem(
+                          Icons.tune,
+                          'Preferences & Settings',
+                          _settings,
+                        ),
                       ],
                     ),
                   ),
@@ -246,8 +294,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(24),
                         ),
                       ),
-                      icon: const Icon(Icons.logout,
-                          color: AppColors.primary, size: 18),
+                      icon: const Icon(
+                        Icons.logout,
+                        color: AppColors.primary,
+                        size: 18,
+                      ),
                       label: const Text(
                         'Logout',
                         style: TextStyle(
@@ -271,28 +322,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _stat(String number, String label, Color color) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            number,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: AppColors.textGrey),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _menuItem(IconData icon, String title, VoidCallback onTap) {
     return ListTile(
       onTap: onTap,
@@ -309,8 +338,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title,
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
-      trailing: const Icon(Icons.chevron_right,
-          color: AppColors.textGrey, size: 20),
+      trailing: const Icon(
+        Icons.chevron_right,
+        color: AppColors.textGrey,
+        size: 20,
+      ),
     );
   }
 }

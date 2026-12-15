@@ -1,4 +1,4 @@
-﻿import 'package:drop1/features/chat/services/chat_provider.dart';
+import 'package:drop1/features/chat/services/chat_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -62,7 +62,7 @@ class MessagesScreen extends StatelessWidget {
           return ListView.separated(
             padding: const EdgeInsets.all(16),
             itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (_, i) => _ConversationTile(conversation: items[i]),
           );
         },

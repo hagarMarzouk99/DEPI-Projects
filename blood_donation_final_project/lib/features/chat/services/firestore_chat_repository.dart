@@ -23,31 +23,31 @@ class FirestoreChatRepository implements ChatRepository {
   }
 
   ConversationModel _toConversation(
-  DocumentSnapshot<Map<String, dynamic>> doc,
-) {
-  final d = doc.data()!;
-  final unread = Map<String, dynamic>.from(d['unread'] ?? {});
-  final ts = d['lastMessageAt'] as Timestamp?;
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final d = doc.data()!;
+    final unread = Map<String, dynamic>.from(d['unread'] ?? {});
+    final ts = d['lastMessageAt'] as Timestamp?;
 
-  final participants = List<String>.from(d['participants'] ?? []);
-  final otherId = participants.firstWhere(
-    (p) => p != currentUserId,
-    orElse: () => '',
-  );
-  final profiles = Map<String, dynamic>.from(d['profiles'] ?? {});
-  final other = Map<String, dynamic>.from(profiles[otherId] ?? {});
+    final participants = List<String>.from(d['participants'] ?? []);
+    final otherId = participants.firstWhere(
+      (p) => p != currentUserId,
+      orElse: () => '',
+    );
+    final profiles = Map<String, dynamic>.from(d['profiles'] ?? {});
+    final other = Map<String, dynamic>.from(profiles[otherId] ?? {});
 
-  return ConversationModel(
-    id: doc.id,
-    donorName: other['name'] ?? '',
-    bloodType: other['bloodType'] ?? '',
-    isOnline: other['isOnline'] ?? false,
-    lastMessage: d['lastMessage'] ?? '',
-    lastMessageAt: ts?.toDate() ?? DateTime.now(),
-    unreadCount: (unread[currentUserId] ?? 0) as int,
-    phone: other['phone'],
-  );
-}
+    return ConversationModel(
+      id: doc.id,
+      donorName: other['name'] ?? '',
+      bloodType: other['bloodType'] ?? '',
+      isOnline: other['isOnline'] ?? false,
+      lastMessage: d['lastMessage'] ?? '',
+      lastMessageAt: ts?.toDate() ?? DateTime.now(),
+      unreadCount: (unread[currentUserId] ?? 0) as int,
+      phone: other['phone'],
+    );
+  }
 
   @override
   Stream<List<ConversationModel>> watchConversations() {
@@ -83,44 +83,43 @@ class FirestoreChatRepository implements ChatRepository {
   }
 
   @override
- @override
-Future<String> openConversationWith({
-  required String donorId,
-  required String name,
-  required String bloodType,
-  String? phone,
-  bool isOnline = false,
-  String? myName,
-  String? myBloodType,
-  String? myPhone,
-}) async {
-  final id = _idFor(currentUserId, donorId);
-  final ref = _convs.doc(id);
-  final snap = await ref.get();
-  if (!snap.exists) {
-    await ref.set({
-      'participants': [currentUserId, donorId],
-      'profiles': {
-        donorId: {
-          'name': name,
-          'bloodType': bloodType,
-          'phone': phone,
-          'isOnline': isOnline,
+  Future<String> openConversationWith({
+    required String donorId,
+    required String name,
+    required String bloodType,
+    String? phone,
+    bool isOnline = false,
+    String? myName,
+    String? myBloodType,
+    String? myPhone,
+  }) async {
+    final id = _idFor(currentUserId, donorId);
+    final ref = _convs.doc(id);
+    final snap = await ref.get();
+    if (!snap.exists) {
+      await ref.set({
+        'participants': [currentUserId, donorId],
+        'profiles': {
+          donorId: {
+            'name': name,
+            'bloodType': bloodType,
+            'phone': phone,
+            'isOnline': isOnline,
+          },
+          currentUserId: {
+            'name': myName ?? 'User',
+            'bloodType': myBloodType ?? '',
+            'phone': myPhone,
+            'isOnline': false,
+          },
         },
-        currentUserId: {
-          'name': myName ?? 'User',
-          'bloodType': myBloodType ?? '',
-          'phone': myPhone,
-          'isOnline': true,
-        },
-      },
-      'lastMessage': '',
-      'lastMessageAt': FieldValue.serverTimestamp(),
-      'unread': {currentUserId: 0, donorId: 0},
-    });
+        'lastMessage': '',
+        'lastMessageAt': FieldValue.serverTimestamp(),
+        'unread': {currentUserId: 0, donorId: 0},
+      });
+    }
+    return id;
   }
-  return id;
-}
 
   @override
   Future<void> sendMessage(String conversationId, String text) async {
